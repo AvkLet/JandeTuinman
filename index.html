@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Let it go - Jan de Tuinman</title>
+  <style>
+    :root{ --overlay: rgba(255,255,255,0.12); }
+    body{
+      margin:0;padding:0;font-family:'Arial Black',Arial,sans-serif;overflow:hidden;
+      background:
+        url('https://media.istockphoto.com/id/1428027852/nl/foto/artificial-turf-creates-a-natural-look-in-a-backyard-garden.jpg?s=612x612&w=0&k=20&c=sG_6NEhxfWe1I8YMMHxhyXU43R6mGeOPgpTSfoivdCc=')
+        center/cover fixed no-repeat,
+        linear-gradient(135deg,#87CEEB,#98FB98);
+    }
+    body::before{ content:""; position:fixed; inset:0; pointer-events:none;
+      background: radial-gradient(ellipse at center, var(--overlay), transparent 60%); }
+
+    #gameContainer{position:relative;width:100vw;height:100vh;}
+    canvas{display:block;background:transparent;}
+
+    /* In-game UI */
+    #ui{
+      position:absolute;top:20px;left:20px;z-index:100;color:white;
+      text-shadow:2px 2px 4px rgba(0,0,0,0.6);display:none;
+    }
+    .heart{ color:#ff4444;margin-right:8px;font-size:42px;line-height:1;display:inline-block;
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+
+    /* Startscherm */
+    #gameTitle{
+      position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+      color:white;text-align:center;z-index:200;max-width:90vw;
+      text-shadow:3px 3px 6px rgba(0,0,0,0.7);
+    }
+    #gameTitle h1{
+      font-size:64px;margin:0 0 18px;letter-spacing:1px;
+      background: linear-gradient(90deg,#fff 0%,#ffd966 20%,#fff 40%,#fff 60%,#ffd966 80%,#fff 100%);
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+      animation: shimmer 2.7s linear infinite, blink 3.4s ease-in-out infinite;
+      filter: drop-shadow(0 0 8px rgba(255,255,255,0.35));
+    }
+    @keyframes shimmer{ 0%{background-position:-200% 0;} 100%{background-position:200% 0;} }
+    @keyframes blink{
+      0%,90%,100%{text-shadow:0 0 10px rgba(255,255,255,.6),0 0 25px rgba(255,215,102,.55);}
+      92%{text-shadow:0 0 2px rgba(255,255,255,.3),0 0 6px rgba(255,215,102,.25);}
+    }
+    .btnRow{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+    button{
+      padding:14px 24px;font-size:20px;background:#4CAF50;color:white;border:none;border-radius:10px;cursor:pointer;
+      box-shadow:0 4px 8px rgba(0,0,0,0.3);
+    }
+    button:hover{background:#45a049;}
+
+    /* Uitleg-overlay */
+    #helpOverlay{
+      position:absolute;inset:0;background:rgba(0,0,0,0.8);color:white;display:none;z-index:250;
+      align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:left;
+    }
+    #helpCard{
+      max-width:720px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);
+      border-radius:16px;padding:24px;backdrop-filter: blur(2px);
+    }
+    #helpCard h2{margin-top:0}
+    #helpCard ul{line-height:1.6}
+
+    /* Overlays: Game Over / Final Results / Level Banner */
+    #gameOverScreen,#finalScreen{
+      position:absolute;top:0;left:0;width:100%;height:100%;
+      background:rgba(0,0,0,0.82);display:none;justify-content:center;align-items:center;
+      flex-direction:column;color:white;text-align:center;z-index:300;padding:20px;box-sizing:border-box;
+    }
+    #gameOverScreen h2{
+      margin:0 0 10px;font-size:84px;letter-spacing:2px;color:#ff2e2e;
+      text-shadow:4px 4px 0 #750000, 0 0 18px rgba(255,0,0,.45);
+    }
+    #gameOverScreen p{ margin:0 0 16px;font-size:24px;opacity:.95; }
+    #levelBanner{
+      position:absolute;inset:0;display:none;z-index:260;align-items:center;justify-content:center;
+      color:white;font-size:56px;letter-spacing:3px; text-shadow:4px 6px 0 rgba(0,0,0,.6);
+    }
+  </style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- STARTSCHERM -->
+  <div id="gameTitle">
+    <h1>Let it go</h1>
+    <div class="btnRow">
+      <button id="startBtn" type="button">Start de jacht</button>
+      <button id="helpBtn" type="button" style="background:#2F86F6;">Uitleg</button>
+    </div>
+  </div>
+
+  <!-- Uitleg-overlay -->
+  <div id="helpOverlay">
+    <div id="helpCard">
+      <h2>Uitleg</h2>
+      <ul>
+        <li><b>Bewegen:</b> Pijltjes ← → of A/D</li>
+        <li><b>Springen:</b> Spatie of ↑ of W</li>
+        <li><b>Door platform vallen:</b> ↓ of S</li>
+        <li><b>Doel:</b> Verzamel kronen om bij de Koning te komen en hem om extra bloembollen en zaden te vragen voor de koninklijke tuinen. De rest… ontdek je zelf 😉</li>
+      </ul>
+      <div class="btnRow" style="margin-top:10px;">
+        <button id="helpBackBtn" type="button" style="background:#888;">Terug</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-game UI -->
+  <div id="ui"><span id="livesDisplay"></span></div>
+
+  <!-- Game Over -->
+  <div id="gameOverScreen">
+    <h2>GAME OVER</h2>
+    <p>Jan is d'r slecht an!</p>
+    <button id="restartBtn" type="button">Nog een keer proberen</button>
+  </div>
+
+  <!-- Final Results (alleen na level 5) -->
+  <div id="finalScreen">
+    <h2>GEFELICITEERD!</h2>
+    <p id="finalText" style="font-size:24px;margin-top:8px;"></p>
+    <div class="btnRow" style="margin-top:16px;">
+      <button id="playAgainBtn" type="button">Nog een keer proberen</button>
+    </div>
+  </div>
+
+  <!-- Level banner -->
+  <div id="levelBanner">LEVEL 1</div>
+</div>
+
+<script>
+(function(){
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  function init(){
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // ==== Game vars ====
+    let gameState = 'menu';
+    let currentLevel = 1;
+    const MAX_LEVELS = 5;
+
+    const player = {
+      x:100,y:300,width:40,height:60,velX:0,velY:0,
+      speed:5,jumpPower:15,onGround:false,
+      lives:3,crowns:0,invulnerable:false,invulnerabilityTimer:0,
+      walkTime:0,facing:1,
+      dropTimer:0, dropPlatformId:null,
+      starTimer:0 // immuniteit (5s) bij hartje met volle levens; ook vijanden verslaan bij aanraking
+    };
+
+    const DOOR_THRESHOLD = 5; // deur open bij >=5 kronen
+
+    // physics / reachability
+    const GRAV = 0.8;
+    const MAX_STEP_UP = 120;
+    const MAX_GAP_X  = 260;
+    const MIN_VERT_CLEAR = player.height - 2; // ~58px
+    const MIN_PLATFORM_GAP = 6; // platforms raken elkaar niet (kleine marge)
+
+    let enemies = [];
+    let crowns = [];
+    let hearts = []; // pickups
+    let platforms = [];
+    let king = null;
+    let door = null;
+    let shed = null;
+
+    // run stats
+    let runTotalCrowns = 0;
+    let runStartTime = 0;
+
+    // Level banner state
+    const bannerEl = document.getElementById('levelBanner');
+    let banner = {active:false, alpha:1, phase:'show', t:0}; // show 2s, fade 1s; game pauze
+
+    function resizeCanvas(){
+      canvas.width = document.getElementById('gameContainer').clientWidth;
+      canvas.height = document.getElementById('gameContainer').clientHeight;
+
+      // houd bodem en objecten aan de onderkant
+      if (platforms.length){
+        const ground = platforms[0];
+        if (ground && ground.isGround){
+          ground.width = canvas.width;
+          ground.y = canvas.height - 60;
+          // schuurtje links op de bodem
+          if (shed){
+            shed.x = 10;
+            shed.y = ground.y - shed.height;
+          }
+          // speler bij schuurtje op bodem
+          const groundTop = ground.y;
+          player.y = groundTop - player.height;
+          player.x = (shed ? shed.x + shed.width + 10 : 20);
+        }
+        if (door && ground){ door.frame.x = canvas.width - 120; door.frame.y = ground.y - 120; }
+        if (king && ground){ king.x = canvas.width - 160; king.y = ground.y - 120; }
+        enemies.forEach(e=>{
+          const p = platforms[e.platformIndex] || platforms[0];
+          e.minX = p.x; e.maxX = p.x + Math.max(0, p.width - e.width);
+          e.x = Math.max(e.minX, Math.min(e.x, e.maxX));
+          e.y = p.y - e.height;
+        });
+      }
+    }
+    resizeCanvas();
+    window.addEventListener('resize', ()=>{ initLevel(currentLevel); });
+
+    // ====== Input
+    const keys = {};
+    const isJumpKey = k => [' ','ArrowUp','w','W'].includes(k);
+    document.addEventListener('keydown', e => {
+      if (!keys[e.key]){ // rising edge
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') onDropPress();
+      }
+      keys[e.key] = true;
+    });
+    document.addEventListener('keyup',   e => { keys[e.key] = false; });
+
+    function onDropPress(){
+      if (!player.onGround) return;
+      // vind platform onder Jan (geen grond)
+      for (let i=0;i<platforms.length;i++){
+        const p = platforms[i];
+        if (p.isGround) continue;
+        const standing = player.x + player.width > p.x && player.x < p.x + p.width &&
+                         Math.abs((player.y + player.height) - p.y) <= 2;
+        if (standing){
+          player.dropTimer = 18; // ~0.3s
+          player.dropPlatformId = i;
+          player.y += 3; // start doorval
+          break;
+        }
+      }
+    }
+
+    // ====== Helpers
+    function expandRect(r, m) { return { x: r.x - m, y: r.y - m, width: r.width + 2*m, height: r.height + 2*m }; }
+    function rectsOverlap(a, b) { return (a.x <= b.x + b.width) && (a.x + a.width >= b.x) && (a.y <= b.y + b.height) && (a.y + a.height >= b.y); }
+    function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+    function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+    function makeRng(seed){ let s = seed>>>0; return ()=>((s=(s*1664525+1013904223)>>>0)/4294967296); }
+    function formatTime(ms){ const t=Math.floor(ms/1000); const m=String(Math.floor(t/60)).padStart(2,'0'); const s=String(t%60).padStart(2,'0'); return `${m}:${s}`; }
+
+    // ====== Level-init
+    function initLevel(level){
+      enemies = [];
+      crowns = [];
+      hearts = [];
+      platforms = [];
+      king = null; door = null; shed = null;
+
+      // Grond
+      const ground = {x:0, y:canvas.height - 60, width:canvas.width, height:60, isGround:true, tone:'dark', decor:[]};
+      platforms.push(ground);
+
+      // Schuurtje LINKSONDER OP DE BODEM + spelerstart op bodem
+      const shedWidth = 70, shedHeight = 60;
+      shed = { x: 10, y: ground.y - shedHeight, width:shedWidth, height:shedHeight };
+      const groundTop = ground.y;
+      player.x = shed.x + shed.width + 10;
+      player.y = groundTop - player.height;
+      player.velX = 0; player.velY = 0; player.crowns = 0; player.facing = 1;
+      player.starTimer = 0;
+
+      // Einde-object: deur (1–4) of koning (5)
+      const endX = canvas.width - 120;
+      if (level < MAX_LEVELS){
+        door = { frame: { x:endX, y: ground.y - 120, width: 70, height: 120 }, darkProgress: 0, isOpen:false };
+      } else {
+        king = { x: endX - 40, y: ground.y - 120, width: 50, height: 80 };
+      }
+
+      // Layout
+      buildJoustLayout(level, ground);
+
+      // === ENEMIES: vaste grootte & vaste snelheid, GEEN vijanden op de bodem ===
+      const ENEMY_W = 40, ENEMY_H = 32;
+      const BASE_SPEED = 0.75; // constant over alle levels
+      const candidateIdx = platforms.map((p,idx)=>idx).filter(idx => !platforms[idx].isGround); // bodem uitgesloten
+      const chosen = shuffle(candidateIdx.slice());
+      const enemyColors = ['#FF6B6B','#4DA3FF','#65D36E','#B07CFF','#FF9F40'];
+
+      const maxEnemies = Math.min(6 + level*2, chosen.length); // aantal mag wel variëren
+      for (let ii=0; ii<chosen.length && enemies.length<maxEnemies; ii++){
+        const idx = chosen[ii];
+        const p = platforms[idx];
+        if (p.width <= ENEMY_W + 8) continue;
+        const minX = p.x, maxX = p.x + p.width - ENEMY_W;
+        const startX = minX + Math.random() * (maxX - minX);
+        enemies.push({
+          x: startX, y: p.y - ENEMY_H, width:ENEMY_W, height:ENEMY_H,
+          velX: (Math.random()>0.5?1:-1) * (BASE_SPEED + Math.random()*0.3),
+          color: enemyColors[Math.floor(Math.random()*enemyColors.length)],
+          print: (Math.random() < 0.55 ? 'stripes' : 'solid'),
+          platformIndex: idx,
+          minX, maxX,
+          walkTime: 0
+        });
+      }
+
+      // Kronen + hartjes plaatsen
+      placeCrownsAndHearts(level, {
+        forbiddenRects: [
+          door ? expandRect(door.frame, 20) : null,
+          king ? expandRect(king, 40) : null,
+          shed ? expandRect(shed, 12) : null
+        ].filter(Boolean)
+      });
+
+      updateUI();
+      showLevelBanner(level);
+    }
+
+    function buildJoustLayout(level, ground){
+      const rng = makeRng(5000 + level*77);
+
+      const rightSafe = 200;
+      const xEndMax = canvas.width - rightSafe;
+      const topMargin = Math.max(60, canvas.height * 0.08);
+      const usableHeight = (ground.y - topMargin) - 120;
+      let rows = Math.max(5, Math.min(9, Math.floor(usableHeight / 100)));
+      const rowGap = Math.max(MIN_VERT_CLEAR + 30, Math.floor(usableHeight / (rows+0.5)));
+
+      // Y-posities per rij
+      const rowYs = [];
+      let y = ground.y - (rows * rowGap);
+      if (y < topMargin) y = topMargin;
+      for (let r=0; r<rows; r++) rowYs.push(y + r*rowGap);
+
+      // Lange platforms + grotere gaten
+      const baseWmin = Math.max(260, Math.floor(canvas.width * 0.18));
+      const baseWmax = Math.max(baseWmin+120, Math.floor(canvas.width * 0.28));
+      const gapMin = Math.max(240, Math.floor(canvas.width * 0.18));
+      const gapMax = gapMin + Math.max(170, Math.floor(canvas.width * 0.14));
+
+      function tone(){ return Math.random() < 0.5 ? 'light' : 'dark'; }
+      function decorate(p, seed){
+        const rr = makeRng(seed);
+        p.decor = [];
+        const add = rr() < 0.55 ? 1 : 2;
+        for(let i=0;i<add;i++){
+          const kind = rr() < 0.6 ? 'flower' : 'bush';
+          const dx = 10 + Math.floor(rr()*(p.width-20));
+          p.decor.push({kind, x: p.x + dx});
+        }
+      }
+
+      // Platforms per rij
+      for (let r=0; r<rowYs.length; r++){
+        const rowY = rowYs[r];
+        let x = (r % 2 === 0) ? 80 : 240; // verspringing
+        while (x < xEndMax){
+          let w = baseWmin + Math.floor(Math.random() * (baseWmax - baseWmin));
+          if (x + w > xEndMax) { w = Math.max(160, xEndMax - x - 20); }
+          if (w < 160) break;
+
+          const cand = {x, y: rowY, width:w, height:20, tone:tone(), decor:[], id: 'p'+Math.random()};
+
+          // niet in deur/koning/schuurtje prikken
+          const endRect = (door ? expandRect(door.frame, 50) : (king ? expandRect(king, 70) : null));
+          if (endRect && rectsOverlap(cand, endRect)) { x += Math.max(180, gapMin); continue; }
+          if (shed && rectsOverlap(cand, expandRect(shed, 20))){ x += Math.max(180, gapMin); continue; }
+
+          // geen overlap én NIET RAKEN: gebruik verticale marge + kleine no-touch gap
+          const bad = platforms.some(p=>{
+            // vergrote rechthoeken om aanraken te voorkomen
+            const A = expandRect(cand, MIN_PLATFORM_GAP/2);
+            const B = expandRect(p,    MIN_PLATFORM_GAP/2);
+            const touch = rectsOverlap(A, B);
+            if (!touch) return false;
+
+            // als ze in X overlappen/touch-en: check verticale clear
+            const horizOverlap = !(cand.x + cand.width <= p.x || p.x + p.width <= cand.x);
+            if (horizOverlap){
+              const upSpace = cand.y - (p.y + p.height);
+              const downSpace = p.y - (cand.y + cand.height);
+              return !(upSpace >= MIN_VERT_CLEAR || downSpace >= MIN_VERT_CLEAR);
+            }
+            // Ze raken in hoek of dicht op elkaar: afkeuren
+            return true;
+          });
+
+          if (!bad){
+            decorate(cand, 9000 + r*31 + Math.floor(Math.random()*1000));
+            platforms.push(cand);
+          }
+          x += w + (gapMin + Math.floor(Math.random()*(gapMax-gapMin)));
+        }
+      }
+
+      // Klimroute correcties
+      platforms.sort((a,b)=>a.y - b.y);
+      for (let i=0;i<platforms.length-1;i++){
+        const A = platforms[i], B = platforms[i+1];
+        if (A.isGround || B.isGround) continue;
+        const dv = B.y - A.y;
+        const dh = Math.abs((B.x + B.width/2) - (A.x + A.width/2));
+        if (dv < 0 && Math.abs(dv) > MAX_STEP_UP){
+          const targetY = A.y - MAX_STEP_UP + 6;
+          if (targetY + B.height < platforms[0].y) B.y = targetY;
+        }
+        if (dh > MAX_GAP_X){
+          const move = clamp(dh - MAX_GAP_X, -170, 170);
+          if ((B.x + B.width/2) > (A.x + A.width/2)) B.x -= move; else B.x += move;
+          B.x = clamp(B.x, 40, canvas.width - 260 - B.width);
+        }
+      }
+    }
+
+    // Kronen + hartjes plaatsen
+    function placeCrownsAndHearts(level, {forbiddenRects=[]} = {}){
+      crowns = [];
+      hearts = [];
+      const candidates = platforms
+        .map((p,idx)=>({p,idx}))
+        .filter(o => !o.p.isGround);
+      if (!candidates.length) return;
+
+      // 7..12 kronen, altijd >5
+      const desired = Math.min(12, 7 + Math.floor(level*1.2) + Math.floor(Math.random()*3)); // 7..12
+      const order = shuffle(candidates.slice());
+      let placed = 0, pass = 0;
+
+      while (placed < desired && pass < 4){
+        for (let i=0;i<order.length && placed < desired;i++){
+          const p = order[i].p;
+          const marginX = 18, w = 26, h = 26;
+          if (p.width <= w + marginX*2) continue;
+
+          const c = {
+            width:w, height:h, collected:false, x:0, y:0,
+            twinkleTimer: 60 * (2 + Math.random()*4), // 2..6s
+            twinklePhase: 0
+          };
+          const minX = Math.max(p.x + marginX, 0);
+          const maxX = Math.min(p.x + p.width - marginX - c.width, canvas.width - c.width);
+          c.x = minX + Math.random() * (maxX - minX);
+          c.y = p.y - c.height - 6; // net erboven
+
+          const bad = forbiddenRects.some(fr => rectsOverlap(c, fr)) ||
+                      crowns.some(existing => rectsOverlap(existing, expandRect(c, 10))) ||
+                      hearts.some(existing => rectsOverlap(existing, expandRect(c, 10)));
+          if (bad) continue;
+
+          crowns.push(c); placed++;
+        }
+        pass++;
+      }
+
+      // In level 2 en 4: vervang 1 kroon door hartje-pickup
+      if (currentLevel === 2 || currentLevel === 4){
+        if (crowns.length > 0){
+          const idx = Math.floor(Math.random()*crowns.length);
+          const ref = crowns.splice(idx,1)[0];
+          hearts.push({
+            x: ref.x, y: ref.y, width: 24, height: 24, collected:false, beat:0
+          });
+        }
+      }
+    }
+
+    // ===== UI helpers
+    function show(el, shown){ if (el) el.style.display = shown ? 'block' : 'none'; }
+    function updateUI(){
+      let heartsHTML = '';
+      for (let i=0;i<player.lives;i++) heartsHTML += '<span class="heart">♥</span>';
+      const livesEl = document.getElementById('livesDisplay');
+      if (livesEl) livesEl.innerHTML = heartsHTML;
+    }
+
+    // ===== Level banner
+    function showLevelBanner(level){
+      banner.active = true; banner.alpha = 1; banner.phase='show'; banner.t=0;
+      bannerEl.textContent = `LEVEL ${level}`;
+      bannerEl.style.display = 'flex';
+      bannerEl.style.opacity = '1';
+    }
+    function updateBanner(){
+      if (!banner.active) return;
+      banner.t++;
+      if (banner.phase === 'show'){
+        if (banner.t >= 120){ // 2s
+          banner.phase = 'fade'; banner.t = 0;
+        }
+      } else if (banner.phase === 'fade'){
+        const a = 1 - (banner.t / 60); // 1s fade
+        banner.alpha = Math.max(0, a);
+        bannerEl.style.opacity = String(banner.alpha);
+        if (banner.t >= 60){
+          banner.active = false; bannerEl.style.display = 'none'; bannerEl.style.opacity = '1';
+        }
+      }
+    }
+    function isPaused(){ return banner.active; }
+
+    // ===== Start/Restart/Next
+    function startGame(){
+      gameState = 'playing';
+      show(document.getElementById('gameTitle'), false);
+      show(document.getElementById('helpOverlay'), false);
+      show(document.getElementById('ui'), true);
+      show(document.getElementById('gameOverScreen'), false);
+      show(document.getElementById('finalScreen'), false);
+      currentLevel = 1;
+      runTotalCrowns = 0;
+      player.lives = 3;
+      runStartTime = performance.now();
+      initLevel(currentLevel);
+    }
+    function restartToLevel1(){ startGame(); }
+
+    function advanceToNextLevel(){
+      // optellen kroontjes van huidig level
+      runTotalCrowns += player.crowns;
+      currentLevel++;
+      if (currentLevel > MAX_LEVELS){
+        // Final results
+        const totalTime = performance.now() - runStartTime;
+        const txt = document.getElementById('finalText');
+        if (txt) txt.textContent = `Totaal verzamelde kronen: ${runTotalCrowns} — Gespeelde tijd: ${formatTime(totalTime)}`;
+        show(document.getElementById('finalScreen'), true);
+        gameState = 'final';
+        return;
+      }
+      initLevel(currentLevel);
+      gameState = 'playing';
+    }
+    window.startGame = startGame;
+
+    // Buttons & overlays
+    const startBtn = document.getElementById('startBtn');
+    const helpBtn = document.getElementById('helpBtn');
+    const helpOverlay = document.getElementById('helpOverlay');
+    const helpBackBtn = document.getElementById('helpBackBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+
+    if (startBtn) startBtn.addEventListener('click', startGame);
+    if (helpBtn) helpBtn.addEventListener('click', ()=>{ show(helpOverlay, true); });
+    if (helpBackBtn) helpBackBtn.addEventListener('click', ()=>{ show(helpOverlay, false); });
+    if (restartBtn) restartBtn.addEventListener('click', restartToLevel1);
+    if (playAgainBtn) playAgainBtn.addEventListener('click', restartToLevel1);
+
+    // ====== TEKENEN helpers
+    function withFacingFlip(x, w, flip, drawFn){
+      ctx.save();
+      if (flip){
+        const cx = x + w/2;
+        ctx.translate(cx, 0);
+        ctx.scale(-1, 1);
+        ctx.translate(-cx, 0);
+      }
+      drawFn();
+      ctx.restore();
+    }
+
+    // ====== TEKENEN
+    function drawPlayer(){
+      const walking = Math.abs(player.velX) > 0.3 && player.onGround;
+      if (walking) player.walkTime += Math.abs(player.velX) * 0.12; else player.walkTime *= 0.8;
+      const swing = Math.sin(player.walkTime)*3;
+      const legSwing = Math.sin(player.walkTime)*5;
+      const armSwing = Math.sin(player.walkTime+Math.PI/2)*5;
+
+      withFacingFlip(player.x, player.width, player.facing < 0, ()=>{
+        // Romp
+        ctx.fillStyle = '#8B4513';
+        ctx.fillRect(player.x, player.y + (walking? -1:0), player.width, player.height);
+        // Highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(player.x+3, player.y+6, 6, player.height-12);
+
+        // Hoofd
+        ctx.fillStyle = '#FFDBAC';
+        ctx.fillRect(player.x + 6, player.y - 22 + swing*0.2, 28, 22);
+        // Ogen
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(player.x + 12, player.y - 17 + swing*0.2, 6, 5);
+        ctx.fillRect(player.x + 24, player.y - 17 + swing*0.2, 6, 5);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(player.x + 14, player.y - 15 + swing*0.2, 3, 3);
+        ctx.fillRect(player.x + 26, player.y - 15 + swing*0.2, 3, 3);
+        // Neus & snor
+        ctx.fillStyle = '#E0B38A'; ctx.fillRect(player.x + 18, player.y - 12 + swing*0.2, 4, 3);
+        ctx.fillStyle = '#4A2E16'; ctx.fillRect(player.x + 12, player.y - 9 + swing*0.2, 18, 2);
+
+        // Hoed + rand
+        ctx.fillStyle = '#228B22';
+        ctx.fillRect(player.x + 4, player.y - 32 + swing*0.2, 32, 12);
+        ctx.fillRect(player.x - 2, player.y - 20 + swing*0.2, 44, 4);
+
+        // Riem
+        ctx.fillStyle = '#3B2A1E';
+        ctx.fillRect(player.x, player.y + player.height - 20, player.width, 4);
+        ctx.fillStyle = '#C2A679';
+        ctx.fillRect(player.x + player.width/2 - 6, player.y + player.height - 20, 12, 4);
+
+        // Benen
+        ctx.fillStyle = '#2E1F14';
+        ctx.fillRect(player.x + 4, player.y + player.height - 8 + legSwing*0.3, 12, 8);
+        ctx.fillRect(player.x + player.width - 16, player.y + player.height - 8 - legSwing*0.3, 12, 8);
+
+        // Schop (arm swingt)
+        ctx.fillStyle = '#6B4C2B';
+        ctx.fillRect(player.x + player.width - 2, player.y + 8 + armSwing*0.2, 3, 28);
+        ctx.fillStyle = '#C0C0C0';
+        ctx.fillRect(player.x + player.width - 5, player.y + 2 + armSwing*0.2, 12, 8);
+      });
+
+      // Ster-immuniteit aura
+      if (player.starTimer > 0){
+        const t = player.starTimer;
+        const pulse = 0.5 + 0.5*Math.sin(t*0.4);
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.25*pulse;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(player.x + player.width/2, player.y + player.height/2, 36 + 4*pulse, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawShed(){
+      if (!shed) return;
+      ctx.fillStyle = '#6E4B3A';
+      ctx.fillRect(shed.x, shed.y, shed.width, shed.height);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let i=0;i<4;i++){ ctx.fillRect(shed.x + 8 + i*14, shed.y+6, 2, shed.height-12); }
+      ctx.fillStyle = '#3A2A22';
+      ctx.beginPath();
+      ctx.moveTo(shed.x - 6, shed.y);
+      ctx.lineTo(shed.x + shed.width/2, shed.y - 18);
+      ctx.lineTo(shed.x + shed.width + 6, shed.y);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#513A2C';
+      ctx.fillRect(shed.x + shed.width/2 - 12, shed.y + shed.height - 30, 24, 30);
+      ctx.fillStyle = '#D4AF37';
+      ctx.beginPath(); ctx.arc(shed.x + shed.width/2 + 8, shed.y + shed.height - 15, 2, 0, Math.PI*2); ctx.fill();
+    }
+
+    function drawUnderpantsEnemy(e){
+      const flip = e.velX < 0;
+      const x = e.x, yBase = e.y, w = e.width, h = e.height;
+      const walking = Math.abs(e.velX) > 0.05;
+      if (walking) e.walkTime += Math.abs(e.velX) * 0.18; else e.walkTime *= 0.9;
+      const bob = walking ? Math.sin(e.walkTime)*1.2 : 0;
+
+      withFacingFlip(x, w, flip, ()=>{
+        const y = yBase + bob;
+
+        // Tailleband
+        ctx.fillStyle = '#EAEAEA';
+        ctx.fillRect(x, y, w, Math.max(4, h*0.15));
+
+        // Slip-vorm
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.moveTo(x, y + h*0.15);
+        ctx.lineTo(x + w, y + h*0.15);
+        ctx.lineTo(x + w*0.86, y + h*0.70);
+        ctx.quadraticCurveTo(x + w*0.50, y + h*0.98, x + w*0.14, y + h*0.70);
+        ctx.closePath(); ctx.fill();
+
+        // Beenopeningen + stiksel
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.beginPath(); ctx.ellipse(x + w*0.30, y + h*0.68, w*0.18, h*0.16, 0, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x + w*0.70, y + h*0.68, w*0.18, h*0.16, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.setLineDash([2,2]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x + w*0.5, y + h*0.18); ctx.lineTo(x + w*0.5, y + h*0.7); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Print: strepen of effen
+        if (e.print === 'stripes'){
+          ctx.fillStyle = 'rgba(255,255,255,0.32)';
+          for (let i=0;i<5;i++){ const py = y + h*0.25 + i*h*0.10; ctx.fillRect(x + w*0.1, py, w*0.8, Math.max(2, h*0.06)); }
+        }
+
+        // Ogen
+        const eyeY = y + h*0.30;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(x + w*0.25, eyeY, w*0.12, h*0.10);
+        ctx.fillRect(x + w*0.63, eyeY, w*0.12, h*0.10);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x + w*0.29, eyeY + h*0.04, w*0.04, h*0.04);
+        ctx.fillRect(x + w*0.67, eyeY + h*0.04, w*0.04, h*0.04);
+
+        // Voetjes
+        const legY = y + h;
+        const footSwing = Math.sin(e.walkTime)*3;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(x + w*0.22, legY + footSwing, 3, 6);
+        ctx.fillRect(x + w*0.78 - 3, legY - footSwing, 3, 6);
+        ctx.fillStyle = '#1F1F1F';
+        ctx.fillRect(x + w*0.19, legY + 6 + footSwing, 10, 3);
+        ctx.fillRect(x + w*0.71, legY + 6 - footSwing, 10, 3);
+      });
+    }
+    function drawEnemies(){ enemies.forEach(drawUnderpantsEnemy); }
+
+    // Kroontje met glinsters
+    function drawCrown(c){
+      if (c.collected) return;
+      const x=c.x, y=c.y, w=c.width, h=c.height;
+
+      if (c.twinkleTimer > 0){
+        c.twinkleTimer--;
+        if (c.twinkleTimer <= 0) c.twinklePhase = 1;
+      } else if (c.twinklePhase > 0){
+        c.twinklePhase += 0.08;
+        if (c.twinklePhase >= 1.2){
+          c.twinklePhase = 0;
+          c.twinkleTimer = 60 * (2 + Math.random()*4);
+        }
+      }
+
+      ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(x+2, y+h-2, w-4, 3);
+      ctx.fillStyle = '#FFC928';
+      ctx.fillRect(x, y + h*0.6, w, h*0.4);
+      ctx.beginPath();
+      ctx.moveTo(x, y + h*0.6);
+      ctx.lineTo(x + w*0.2, y);
+      ctx.lineTo(x + w*0.4, y + h*0.35);
+      ctx.lineTo(x + w*0.6, y);
+      ctx.lineTo(x + w*0.8, y + h*0.35);
+      ctx.lineTo(x + w, y + h*0.6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x+3, y + h*0.62, w-6, 2);
+      ctx.fillStyle = '#E63946'; ctx.beginPath(); ctx.arc(x + w*0.5, y + h*0.55, 3, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#00B4D8'; ctx.fillRect(x + w*0.18, y + h*0.68, 4, 4);
+      ctx.fillStyle = '#7AE582'; ctx.fillRect(x + w*0.78, y + h*0.68, 4, 4);
+
+      if (c.twinklePhase > 0){
+        ctx.save();
+        ctx.globalAlpha = 0.5 * (1 - Math.abs(1 - c.twinklePhase));
+        ctx.translate(x + w/2, y + h/2);
+        ctx.rotate(c.twinklePhase * 3);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(-w*0.6, -1, w*1.2, 2);
+        ctx.fillRect(-1, -h*0.6, 2, h*1.2);
+        ctx.restore();
+      }
+    }
+    function drawCrowns(){ crowns.forEach(drawCrown); }
+
+    // Hart-pickup
+    function drawHeartPickup(hp){
+      if (hp.collected) return;
+      hp.beat += 0.2;
+      const pulse = 1 + 0.05 * Math.sin(hp.beat);
+      const x = hp.x + hp.width/2, y = hp.y + hp.height/2;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = '#ff3b3b';
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.bezierCurveTo(12, -8, 26, 8, 0, 24);
+      ctx.bezierCurveTo(-26, 8, -12, -8, 0, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+    function drawHeartPickups(){ hearts.forEach(drawHeartPickup); }
+
+    // Platforms: bruine onderkant + groene top + bloemetjes/struikjes
+    function drawPlatforms(){
+      platforms.forEach(p=>{
+        const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y+p.height);
+        grad.addColorStop(0, '#8B5A2B'); grad.addColorStop(1, '#6B3A19');
+        ctx.fillStyle = grad; ctx.fillRect(p.x, p.y, p.width, p.height);
+
+        // Groene bovenrand
+        ctx.fillStyle = '#2E9A33';
+        ctx.fillRect(p.x, p.y - 6, p.width, 6);
+        ctx.fillStyle = '#37B24D';
+        ctx.fillRect(p.x, p.y - 4, p.width, 2);
+
+        // Plankenlijnen
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
+        const plankH = 6;
+        for (let yy=p.y+plankH; yy<p.y+p.height; yy+=plankH){
+          ctx.beginPath(); ctx.moveTo(p.x, yy); ctx.lineTo(p.x+p.width, yy); ctx.stroke();
+        }
+        // Nerven
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        for (let i=0;i<Math.floor(p.width/40);i++){
+          const nx = p.x + 8 + i*40;
+          ctx.beginPath(); ctx.moveTo(nx, p.y+3); ctx.lineTo(nx, p.y+p.height-3); ctx.stroke();
+        }
+
+        // Decor: bloemetjes / struikjes
+        if (p.decor){
+          p.decor.forEach(d=>{
+            if (d.kind==='flower'){
+              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(d.x, p.y - 4, 2, 0, Math.PI*2); ctx.fill();
+              ctx.fillStyle = '#ff5ca3'; ctx.beginPath(); ctx.arc(d.x+3, p.y - 6, 2, 0, Math.PI*2); ctx.fill();
+              ctx.fillStyle = '#ffe15c'; ctx.beginPath(); ctx.arc(d.x-3, p.y - 6, 2, 0, Math.PI*2); ctx.fill();
+            } else {
+              ctx.fillStyle = '#2c7a2e';
+              ctx.beginPath(); ctx.moveTo(d.x-6, p.y); ctx.lineTo(d.x, p.y-8); ctx.lineTo(d.x+6, p.y); ctx.closePath(); ctx.fill();
+            }
+          });
+        }
+      });
+      // Schuurtje op de bodem
+      drawShed();
+    }
+
+    // Koning
+    function drawKing(){
+      if (!king) return;
+      const k = king;
+      ctx.fillStyle = '#7A0017';
+      ctx.fillRect(k.x - 8, k.y + 12, k.width + 16, k.height - 8);
+      ctx.fillStyle = '#4169E1'; ctx.fillRect(k.x, k.y, k.width, k.height);
+      ctx.fillStyle = '#D4AF37'; ctx.fillRect(k.x, k.y + Math.floor(k.height*0.55), k.width, 6);
+      ctx.fillStyle = '#FFDBAC'; ctx.fillRect(k.x + 10, k.y - 28, 30, 26);
+      ctx.fillStyle = '#000'; ctx.fillRect(k.x + 16, k.y - 20, 3, 3); ctx.fillRect(k.x + 31, k.y - 20, 3, 3);
+      ctx.fillStyle = '#E0B38A'; ctx.fillRect(k.x + 23, k.y - 16, 4, 3);
+      ctx.fillStyle = '#8B5A2B'; ctx.fillRect(k.x + 18, k.y - 12, 14, 2);
+      ctx.fillStyle = '#C29A6B'; ctx.fillRect(k.x + 12, k.y - 10, 26, 10);
+      ctx.fillStyle = '#B5895A'; ctx.fillRect(k.x + 14, k.y - 4, 22, 8);
+      ctx.fillStyle = '#FFD700'; ctx.fillRect(k.x + 6, k.y - 38, 38, 12);
+      ctx.beginPath(); const cx = k.x + 6, cy = k.y - 38, cw = 38;
+      for(let i=0;i<4;i++){ const px = cx + i*(cw/3); ctx.moveTo(px, cy); ctx.lineTo(px + cw/6, cy - 10); ctx.lineTo(px + cw/3, cy); }
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#E63946'; ctx.fillRect(k.x + 24, k.y - 34, 6, 6);
+      ctx.fillStyle = '#00B4D8'; ctx.fillRect(k.x + 12, k.y - 32, 4, 4);
+      ctx.fillStyle = '#7AE582'; ctx.fillRect(k.x + 38, k.y - 32, 4, 4);
+      ctx.fillStyle = '#8B5A2B'; ctx.fillRect(k.x + k.width - 6, k.y - 10, 4, k.height + 20);
+      ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.arc(k.x + k.width - 4, k.y - 14, 6, 0, Math.PI*2); ctx.fill();
+    }
+
+    // Deur (naar binnen: donker vlak; geen knop)
+    function drawDoor(){
+      if (!door) return;
+      const f = door.frame;
+      ctx.fillStyle = '#4E2F1B';
+      ctx.fillRect(f.x-6, f.y-6, f.width+12, f.height+12);
+      ctx.fillStyle = '#8B4513';
+      ctx.fillRect(f.x, f.y, f.width, f.height);
+      const t = door.darkProgress || 0;
+      ctx.fillStyle = '#6B3A19'; ctx.fillRect(f.x+5, f.y+5, f.width-10, f.height-10);
+      ctx.fillStyle = `rgba(0,0,0,${0.7*t})`;
+      ctx.fillRect(f.x+5, f.y+5, f.width-10, f.height-10);
+    }
+
+    // ===== LOGICA
+    function updatePlayer(){
+      if (isPaused()) return;
+
+      const goingLeft  = (keys['ArrowLeft'] || keys['a']);
+      const goingRight = (keys['ArrowRight'] || keys['d']);
+      const jumpPressed = (keys[' '] || keys['ArrowUp'] || keys['w'] || keys['W']);
+
+      if (goingLeft)  { player.velX = -player.speed; player.facing = -1; }
+      else if (goingRight){ player.velX = player.speed; player.facing = 1; }
+      else player.velX *= 0.8;
+
+      // vaste sprong
+      if (jumpPressed && player.onGround){
+        player.velY = -player.jumpPower;
+        player.onGround = false;
+      }
+
+      // physics
+      player.velY += GRAV; if (player.velY > 15) player.velY = 15;
+      player.x += player.velX; player.y += player.velY;
+
+      if (player.x < 0) player.x = 0;
+      if (player.x > canvas.width - player.width) player.x = canvas.width - player.width;
+
+      // Drop-through timer aftellen
+      if (player.dropTimer > 0) player.dropTimer--;
+
+      // Botsing met platforms (alleen van boven)
+      player.onGround = false;
+      platforms.forEach((pl, idx)=>{
+        if (player.dropTimer > 0 && idx === player.dropPlatformId && !pl.isGround) return; // tijdelijk negeren
+        if (player.x < pl.x + pl.width &&
+            player.x + player.width > pl.x &&
+            player.y < pl.y + pl.height &&
+            player.y + player.height > pl.y){
+          if (player.velY > 0 && player.y < pl.y){
+            player.y = pl.y - player.height; player.velY = 0; player.onGround = true;
+            if (player.dropTimer<=0) player.dropPlatformId = null;
+          }
+        }
+      });
+
+      if (player.invulnerable){
+        player.invulnerabilityTimer--;
+        if (player.invulnerabilityTimer <= 0) player.invulnerable = false;
+      }
+      if (player.starTimer > 0){ player.starTimer--; }
+
+      // Deur donkerder bij voldoende kronen
+      if (door && !door.isOpen){
+        if (player.crowns >= DOOR_THRESHOLD){
+          door.darkProgress = Math.min(1, (door.darkProgress || 0) + 0.06);
+          if (door.darkProgress >= 1) door.isOpen = true;
+        }
+      }
+    }
+
+    // Enemies
+    function updateEnemies(){
+      if (isPaused()) return;
+      for (let i=0;i<enemies.length;i++){
+        const e = enemies[i];
+        const p = platforms[e.platformIndex] || platforms[0];
+        e.x += e.velX;
+        if (e.x <= e.minX){ e.x = e.minX; e.velX = Math.abs(e.velX); }
+        if (e.x >= e.maxX){ e.x = e.maxX; e.velX = -Math.abs(e.velX); }
+        e.y = p.y - e.height; // vast op platform
+
+        // botsing met speler
+        if (player.x < e.x + e.width &&
+            player.x + player.width > e.x &&
+            player.y < e.y + e.height &&
+            player.y + player.height > e.y){
+
+          // ★ Ster-power: versla vijand bij aanraking
+          if (player.starTimer > 0){
+            enemies.splice(i,1); i--;
+            continue;
+          }
+
+          if (player.velY > 0 && player.y < e.y){
+            enemies.splice(i,1); i--; player.velY = -8;
+          } else if (!player.invulnerable){
+            player.lives--; player.invulnerable = true; player.invulnerabilityTimer = 120;
+            if (player.lives <= 0){ gameState = 'gameOver'; show(document.getElementById('gameOverScreen'), true); }
+            updateUI();
+          }
+        }
+      }
+    }
+
+    function updateCrownsAndHearts(){
+      if (isPaused()) return;
+
+      // crowns
+      crowns.forEach(c=>{
+        if (!c.collected){
+          if (player.x < c.x + c.width &&
+              player.x + player.width > c.x &&
+              player.y < c.y + c.height &&
+              player.y + player.height > c.y){
+            c.collected = true; player.crowns++;
+          }
+        }
+      });
+
+      // hearts
+      hearts.forEach(hp=>{
+        if (!hp.collected){
+          if (player.x < hp.x + hp.width &&
+              player.x + player.width > hp.x &&
+              player.y < hp.y + hp.height &&
+              player.y + player.height > hp.y){
+            hp.collected = true;
+            if (player.lives < 3){
+              player.lives++;
+              updateUI();
+            } else {
+              // volle levens => 5s ster-immuniteit (en vijanden verslaan bij aanraken)
+              player.starTimer = 60*5;
+            }
+          }
+        }
+      });
+    }
+
+    function checkTransitions(){
+      if (isPaused()) return;
+      const TRIGGER_MARGIN = 16;
+      if (door){
+        const zone = expandRect(door.frame, TRIGGER_MARGIN);
+        const pr = {x:player.x,y:player.y,width:player.width,height:player.height};
+        if (rectsOverlap(pr, zone) && player.crowns >= DOOR_THRESHOLD){
+          advanceToNextLevel();
+          return;
+        }
+      }
+      if (king){
+        const zone = expandRect(king, TRIGGER_MARGIN);
+        const pr = {x:player.x,y:player.y,width:player.width,height:player.height};
+        if (rectsOverlap(pr, zone)){
+          runTotalCrowns += player.crowns;
+          const totalTime = performance.now() - runStartTime;
+          const txt = document.getElementById('finalText');
+          if (txt) txt.textContent = `Totaal verzamelde kronen: ${runTotalCrowns} — Gespeelde tijd: ${formatTime(totalTime)}`;
+          show(document.getElementById('finalScreen'), true);
+          gameState = 'final';
+        }
+      }
+    }
+
+    function gameLoop(){
+      if (gameState === 'playing'){
+        const ctx = document.getElementById('gameCanvas').getContext('2d');
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+
+        updateBanner();
+        updatePlayer();
+        updateEnemies();
+        updateCrownsAndHearts();
+        checkTransitions();
+
+        drawPlatforms();
+        drawCrowns();
+        drawHeartPickups();
+        enemies.length && drawEnemies();
+        king && drawKing();
+        door && drawDoor();
+
+        if (!player.invulnerable || Math.floor(player.invulnerabilityTimer/10)%2===0 || player.starTimer>0) drawPlayer();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+    gameLoop();
+
+    // UI init
+    updateUI();
+  }
+})();
+</script>
+</body>
+</html>
